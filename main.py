@@ -41,25 +41,43 @@ def _count_words(text):
     return len([piece for piece in text.split() if piece])
 
 
+def _word_problems(text):
+    """Check the word-level rules of the gate for the entry text.
+
+    Returns a list of problems; an empty list means the words pass.
+    Kept apart from the length checks so each rule group is readable
+    on its own and testable in isolation.
+    """
+    problems = []
+    word_total = _count_words(text)
+    if not (_MIN_WORDS <= word_total <= _MAX_WORDS):
+        problems.append(
+            "word count %d outside %d-%d words" % (word_total, _MIN_WORDS, _MAX_WORDS)
+        )
+    if "  " in text:
+        problems.append("double space inside the name")
+    for piece in text.split():
+        if not piece.isalpha():
+            problems.append("word %r is not plain letters" % piece)
+    return problems
+
+
 def _gate_ok(text):
     """Check the entry text against every part of the gate.
 
     Returns a list of problems; an empty list means the text passes.
+    Length rules live here, word rules live in _word_problems.
     """
     problems = []
     if not (_MIN_CHARS <= len(text) <= _MAX_CHARS):
         problems.append(
             "length %d outside %d-%d chars" % (len(text), _MIN_CHARS, _MAX_CHARS)
         )
-    word_total = _count_words(text)
-    if not (_MIN_WORDS <= word_total <= _MAX_WORDS):
-        problems.append(
-            "word count %d outside %d-%d words" % (word_total, _MIN_WORDS, _MAX_WORDS)
-        )
     if text != text.strip():
         problems.append("leading or trailing whitespace")
-    if "  " in text:
-        problems.append("double space inside the name")
+    if any(ord(char) < 32 for char in text):
+        problems.append("control character inside the name")
+    problems.extend(_word_problems(text))
     return problems
 
 
