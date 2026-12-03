@@ -1,45 +1,111 @@
-"""Name the Final Boss - make.fun entry, variant 4.
+"""Name the final boss: emit the chosen boss name to entry.txt.
 
-Writes one original final boss name to entry.txt.
+The entry text is a fixed two-word boss name. This module builds it
+from its two words, verifies it against the competition gate
+(1 to 60 characters, 1 to 3 words) before writing anything, and then
+writes it deterministically to entry.txt inside the output directory.
 
-The name is "Starved Sun": the boss is not a person with a
-title, not a multitude, and not a parent of anything. It is
-a sun that hungers. A starved sun has already eaten its own
-light and comes for the world's next. Two words, spoken aloud
-they land like a verdict: the hard consonants of "starved"
-against the open vowel of "sun". Scale (a sun, not a soldier),
-menace (starved, it will feed), and a threat that needs no
-explanation, because everyone knows what a hungry sun does
-to everything beneath it.
-
-Deliberately unlike variant 1 ("Vaelith the Debtkeeper"):
-no invented personal name, no "the + occupation" title, no
-debt or keeper imagery. Deliberately unlike variant 2
-("The Hollow Choir"): no article, no collective, no choral
-or void imagery. Deliberately unlike variant 3
-("Mother of Ruin"): no kinship, no "X of Y" structure, no
-ruin or birth imagery. A singular cosmic body, named by
-what it lacks, instead of a person, a crowd, or a mother.
+Standard library only. No network access. No randomness. Running the
+module twice produces byte-identical output.
 """
 
 import os
+import sys
 
-BOSS_NAME = "Starved Sun"
+
+# The two words of the boss name, kept as separate pieces so the
+# assembled name is built deliberately rather than pasted whole.
+_FIRST_WORD = "Starved"
+_SECOND_WORD = "Sun"
+
+# Competition gate limits for the entry text.
+_MAX_CHARS = 60
+_MIN_CHARS = 1
+_MAX_WORDS = 3
+_MIN_WORDS = 1
+
+# Fallback output directory when MAKEFUN_OUTPUT_DIR is not set.
+_DEFAULT_OUTPUT_DIR = "/output"
+
+# Name of the file the harness reads.
+_ENTRY_FILENAME = "entry.txt"
 
 
-def main() -> None:
-    # Enforce the kit gate ourselves before writing: 1-60 chars,
-    # 1-3 words, not only whitespace. Fail loudly instead of
-    # silently producing an entry the sealed scorer would reject.
-    words = BOSS_NAME.split()
-    if not 1 <= len(BOSS_NAME) <= 60 or not 1 <= len(words) <= 3:
-        raise ValueError(f"boss name fails the kit gate: {BOSS_NAME!r}")
-    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(BOSS_NAME)
+def _join_words(words):
+    """Join the name words with a single space each, no extra spacing."""
+    return " ".join(words)
+
+
+def _count_words(text):
+    """Count words the plain way: split on whitespace, drop empties."""
+    return len([piece for piece in text.split() if piece])
+
+
+def _gate_ok(text):
+    """Check the entry text against every part of the gate.
+
+    Returns a list of problems; an empty list means the text passes.
+    """
+    problems = []
+    if not (_MIN_CHARS <= len(text) <= _MAX_CHARS):
+        problems.append(
+            "length %d outside %d-%d chars" % (len(text), _MIN_CHARS, _MAX_CHARS)
+        )
+    word_total = _count_words(text)
+    if not (_MIN_WORDS <= word_total <= _MAX_WORDS):
+        problems.append(
+            "word count %d outside %d-%d words" % (word_total, _MIN_WORDS, _MAX_WORDS)
+        )
+    if text != text.strip():
+        problems.append("leading or trailing whitespace")
+    if "  " in text:
+        problems.append("double space inside the name")
+    return problems
+
+
+def _boss_name():
+    """Assemble the fixed boss name from its two words."""
+    return _join_words([_FIRST_WORD, _SECOND_WORD])
+
+
+def _output_dir():
+    """Resolve where entry.txt goes.
+
+    Honours MAKEFUN_OUTPUT_DIR when it is set to a non-empty value,
+    otherwise falls back to /output.
+    """
+    chosen = os.environ.get("MAKEFUN_OUTPUT_DIR", "")
+    if chosen.strip():
+        return chosen
+    return _DEFAULT_OUTPUT_DIR
+
+
+def _write_entry(directory, text):
+    """Write the entry text to entry.txt inside directory.
+
+    Creates the directory when it is missing. Writes plain UTF-8
+    text with no trailing newline, so the file holds exactly the
+    entry text and nothing else.
+    """
+    os.makedirs(directory, exist_ok=True)
+    target = os.path.join(directory, _ENTRY_FILENAME)
+    with open(target, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    return target
+
+
+def main():
+    """Build the boss name, gate-check it, then write it out."""
+    name = _boss_name()
+    problems = _gate_ok(name)
+    if problems:
+        for problem in problems:
+            print("gate failed: %s" % problem, file=sys.stderr)
+        return 1
+    target = _write_entry(_output_dir(), name)
+    print("wrote %r to %s" % (name, target))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
